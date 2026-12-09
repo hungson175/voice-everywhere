@@ -358,6 +358,14 @@ class SonioxSTT extends MicStreamSTT {
     this.sonioxConfig = null; // loaded from config.json
   }
 
+  // Persistent mode status: connection success or backlog recovery must not
+  // hide a sticky downgrade while Settings still requests Compressed.
+  get audioFallbackNotice() {
+    return this.audioFormat === "pcm" && this._pageState.fallback && this._preference() !== "raw"
+      ? "Compressed audio unavailable — using Raw PCM until restart"
+      : "";
+  }
+
   async start(apiKey, context, sessionOptions = {}) {
     if (this.ws || this.stream || this.audioContext) await this.stop();
     const epoch = ++this._epoch;

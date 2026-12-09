@@ -325,7 +325,7 @@ async function connectStt() {
     }
 
     sttLive = true;
-    clearTransportNotice();
+    showConnectedTransportNotice();
     reconnect.connected();
     // A command may still be pasting; its SUCCESS/ERROR returns here itself.
     if (state === "CONNECTING") {
@@ -561,6 +561,12 @@ function clearTransportNotice() {
   transportStatusEl.textContent = "";
 }
 
+function showConnectedTransportNotice() {
+  clearTransportNotice();
+  transportNotice = stt.audioFallbackNotice || "";
+  transportStatusEl.textContent = transportNotice;
+}
+
 function stopFromUser() {
   timers.clear("autoHide");
   clearTransportNotice(); // only a notice emitted by THIS stop can show an error
@@ -611,14 +617,14 @@ function useEngine(id) {
   };
   stt.onClose = handleSttDown;
   stt.onStatus = message => {
-    transportNotice = message;
-    transportStatusEl.textContent = message;
+    transportNotice = message || stt.audioFallbackNotice || "";
+    transportStatusEl.textContent = transportNotice;
   };
   stt.onFallbackState = live => {
     if (state === "HIDDEN") return;
     sttLive = live;
     sttConnecting = !live;
-    if (live) clearTransportNotice();
+    if (live) showConnectedTransportNotice();
     stopWaveform();
     // Preserve a command already processing/pasting and its feedback timer.
     if (state === "LISTENING" || state === "CONNECTING") {

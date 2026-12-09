@@ -44,6 +44,7 @@ test('compressed capture config precedes WebM bytes; exact recorder options, fre
   const context = { terms: ['backend', 'Soniox'] };
   await r.stt.start('test-only', context);
   assert.equal(r.stt.audioFormat, 'opus');
+  assert.equal(r.stt.audioFallbackNotice, '');
   const cfg = JSON.parse(r.sockets[0].sent[0]);
   assert.equal(cfg.model, config.model); assert.deepEqual(cfg.language_hints, config.language_hints);
   assert.equal(cfg.enable_endpoint_detection, true); assert.deepEqual(cfg.context, context);
@@ -212,4 +213,17 @@ test('realistic pre-open 1006 fails transiently without a format fallback or sec
   await assert.rejects(r.stt.start('test-only'), e => e.transient === true && /1006/.test(e.message));
   assert.equal(r.sockets.length, 1); assert.equal(r.pageState.fallback, false);
   assert.equal(r.stt.ws, null); assert.ok(r.tracks.every(track => track.stopped));
+});
+
+
+test('startup fallback status remains queryable for the UI after connection success clears old notices', async t => {
+  const r = environment(t, { ctorThrows: true }); await r.stt.start('test-only');
+  assert.match(r.stt.audioFallbackNotice, /Compressed.*unavailable.*Raw PCM.*restart/);
+  await r.stt.stop(); await r.stt.start('test-only');
+  assert.match(r.stt.audioFallbackNotice, /Raw PCM.*restart/);
+});
+
+test('manual Raw does not claim automatic downgrade', async t => {
+  const r = environment(t, { preference: 'raw' }); await r.stt.start('test-only');
+  assert.equal(r.stt.audioFallbackNotice, '');
 });

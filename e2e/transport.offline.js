@@ -35,7 +35,7 @@ before(async () => {
 });
 after(async () => { await app?.close(); if (data) fs.rmSync(data, { recursive: true, force: true }); });
 const toggle = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith('/ui/bar.html')).webContents.send('toggle-mic'));
-const state = want => bar.waitForFunction(w => state === w, want, { timeout: 10000 });
+const state = (want, timeout = 10000) => bar.waitForFunction(w => state === w, want, { timeout });
 
 for (const format of ['compressed', 'raw']) test(`real Electron ${format}: capture → replay transcript → insert → drop/reconnect → stop`, async () => {
   await bar.evaluate(f => { localStorage.setItem('sonioxAudioFormat', f); }, format);
@@ -77,12 +77,14 @@ test('Raw selector persists, warning is visible, hard cap stops without reconnec
   assert.equal(await bar.locator('#transport-status').evaluate(el => getComputedStyle(el).direction), 'ltr');
   await toggle(); await state('ERROR');
   assert.match(await bar.locator('#transcript-text').innerText(), /dropped.*s/);
-  await toggle(); await state('HIDDEN'); // Must dismiss, not re-show stale ERROR.
+  await toggle(); await state('HIDDEN', 1000); // Must dismiss before the old 4-second autoHide can mask the bug.
+  assert.equal(await bar.evaluate(() => timers.has('autoHide')), false);
   await toggle(); await state('LISTENING');
   await bar.evaluate(() => { stt.ws.bufferedAmount = 8000; stt.uplink.offer(new ArrayBuffer(128000)); });
   await toggle(); await state('ERROR');
   await bar.locator('#close-btn').click({ force: true });
-  await state('HIDDEN');
+  await state('HIDDEN', 1000);
+  assert.equal(await bar.evaluate(() => timers.has('autoHide')), false);
   await toggle(); await state('LISTENING');
   const count = await bar.evaluate(() => __sockets.length);
   await bar.evaluate(() => { stt.ws.bufferedAmount = 8000; stt.uplink.offer(new ArrayBuffer(640000)); });
@@ -142,4 +144,39 @@ test('a backlog drop followed by reconnect clears the notice; a later normal Sto
   assert.equal(await bar.locator('#transport-status').innerText(), '');
   assert.equal(await bar.evaluate(() => transportNotice), '');
   await toggle(); await state('HIDDEN');
+});
+
+
+test('start-time Opus encoder fallback stays visible after reconnect, queue recovery and next session', async () => {
+  await bar.evaluate(() => {
+    stt._pageState.fallback = false;
+    localStorage.setItem('sonioxAudioFormat', 'compressed');
+    window.__nativeRecorder = window.MediaRecorder;
+    window.MediaRecorder = class extends window.__nativeRecorder {
+      constructor() { throw new Error('offline encoder construction failed'); }
+    };
+  });
+  try {
+    await toggle(); await state('LISTENING');
+    assert.equal(await bar.evaluate(() => stt.audioFormat), 'pcm');
+    assert.match(await bar.locator('#transport-status').innerText(), /Compressed.*unavailable.*Raw PCM.*restart/);
+    assert.equal(await bar.locator('#transport-status').isVisible(), true);
+    await bar.evaluate(() => stt.ws.onclose({ code: 1006, reason: 'offline reconnect' }));
+    await state('CONNECTING'); await state('LISTENING');
+    assert.match(await bar.locator('#transport-status').innerText(), /Compressed.*unavailable.*Raw PCM.*restart/);
+    await bar.evaluate(() => { stt.ws.bufferedAmount = 8000; stt.uplink.offer(new ArrayBuffer(128000)); });
+    await bar.waitForFunction(() => document.getElementById('transport-status').textContent.includes('behind'));
+    await bar.evaluate(() => { stt.ws.bufferedAmount = 0; stt.uplink.pump(); });
+    assert.match(await bar.locator('#transport-status').innerText(), /Compressed.*unavailable.*Raw PCM.*restart/);
+    await toggle(); await state('HIDDEN');
+    await toggle(); await state('LISTENING');
+    assert.match(await bar.locator('#transport-status').innerText(), /Compressed.*unavailable.*Raw PCM.*restart/);
+    await toggle(); await state('HIDDEN');
+    await bar.evaluate(() => localStorage.setItem('sonioxAudioFormat', 'raw'));
+    await toggle(); await state('LISTENING');
+    assert.equal(await bar.locator('#transport-status').innerText(), '', 'manual Raw must not claim encoder unavailable');
+    await toggle(); await state('HIDDEN');
+  } finally {
+    await bar.evaluate(() => { window.MediaRecorder = window.__nativeRecorder; delete window.__nativeRecorder; });
+  }
 });
