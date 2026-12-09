@@ -254,3 +254,15 @@ body {
   color: var(--bar-text);
   background: rgba(255, 255, 255, 0.1);
 }
+
+/* Keep network/fallback notices visible while live transcript changes. */
+#transport-status:not(:empty) {
+  direction: ltr;
+  display: block;
+  color: var(--bar-orange);
+  font-size: 10px;
+  line-height: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

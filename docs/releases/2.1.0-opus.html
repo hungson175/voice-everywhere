@@ -1,0 +1,197 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice Everywhere 2.1.0 — Opus transport</title><style>:root{--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#5d6675;--line:#e2e5ea;--accent:#2457d6;--accent-soft:#e8eefc;
+--ok:#137a3a;--ok-soft:#e3f4e8;--bad:#b42318;--bad-soft:#fdecea;--warn:#9a6700;--warn-soft:#fff4d6;--code:#eef0f3}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#11141a;--card:#1a1e26;--text:#e6e8ec;--muted:#9aa3b2;
+--line:#2c323d;--accent:#7aa2ff;--accent-soft:#1e2a46;--ok:#5fd08a;--ok-soft:#14301f;--bad:#ff8a80;--bad-soft:#3a1a18;
+--warn:#f2c35b;--warn-soft:#3a2f12;--code:#232833}}
+:root[data-theme="dark"]{--bg:#11141a;--card:#1a1e26;--text:#e6e8ec;--muted:#9aa3b2;--line:#2c323d;--accent:#7aa2ff;
+--accent-soft:#1e2a46;--ok:#5fd08a;--ok-soft:#14301f;--bad:#ff8a80;--bad-soft:#3a1a18;--warn:#f2c35b;--warn-soft:#3a2f12;--code:#232833}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 -apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:26px;line-height:1.25;margin:0 0 4px}
+h2{font-size:19px;margin:36px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:20px 0 8px}
+.stamp{color:var(--muted);font-size:13px;margin-bottom:6px}
+.sub{color:var(--muted);margin:0 0 16px}
+nav.toc{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
+nav.toc a{font-size:13px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;color:var(--text);text-decoration:none;background:var(--card)}
+nav.toc a:hover{border-color:var(--accent);color:var(--accent)}
+.tldr{background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:8px;padding:12px 16px;margin:16px 0}
+.tldr>b{display:block;margin-bottom:4px}
+.tldr ul{margin:4px 0 0;padding-left:20px}
+.callout{border-radius:8px;padding:10px 14px;margin:12px 0;border-left:4px solid}
+.callout.warn{background:var(--warn-soft);border-color:var(--warn)}
+.callout.bad{background:var(--bad-soft);border-color:var(--bad)}
+.callout.ok{background:var(--ok-soft);border-color:var(--ok)}
+.callout.note{background:var(--card);border-color:var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:14px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .v{font-size:24px;font-weight:700;line-height:1.2}
+.kpi .l{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:12px 0}
+.tw{overflow-x:auto;margin:12px 0;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--code);font-weight:600;white-space:nowrap}
+tr:last-child td{border-bottom:none}
+td.n,th.n{text-align:right;white-space:nowrap}
+tr.total td{font-weight:700;background:var(--code)}
+.b{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.b.ok{background:var(--ok-soft);color:var(--ok)}.b.bad{background:var(--bad-soft);color:var(--bad)}
+.b.warn{background:var(--warn-soft);color:var(--warn)}.b.mute{background:var(--code);color:var(--muted)}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--line);color:var(--muted);font-style:italic}
+details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 14px;margin:8px 0}
+details summary{cursor:pointer;font-weight:600}
+.bars{display:grid;gap:6px;margin:10px 0}
+.bar{display:grid;grid-template-columns:minmax(120px,210px) 1fr 70px;align-items:center;gap:8px;font-size:13px}
+.bar .t{height:16px;background:var(--code);border-radius:4px;overflow:hidden}
+.bar .t i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.bar .t i.alt{background:var(--muted)}
+.bar .t i.best{background:var(--ok)}
+.bar .v{text-align:right;font-weight:600}
+figure{margin:12px 0;background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto}
+figure svg{display:block;margin:0 auto;height:auto;min-width:min(100%,560px)}@media (max-width:560px){figure svg{min-width:600px}}
+figcaption{color:#5d6675;font-size:13px;margin-top:6px;text-align:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+ul,ol{padding-left:22px}li{margin:3px 0}
+.muted{color:var(--muted)}
+@media (max-width:560px){h1{font-size:22px}.bar{grid-template-columns:110px 1fr 54px}th,td{padding:6px 8px}}
+/* v2: explainer layout (sticky side nav), anchors, tabs, fact/assumption tags */
+.layout{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:200px minmax(0,1fr);gap:28px;padding:0 16px}
+.layout>main{max-width:none;margin:0;padding:24px 0 64px}
+.layout>main:only-child{grid-column:1/-1;min-width:0}
+.side{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;padding:28px 0 16px;font-size:13px}
+.side .label{color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11px;margin:10px 0 6px}
+.side a{display:block;color:var(--text);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line)}
+.side a:hover{border-left-color:var(--accent);color:var(--accent)}
+.side a.l2{padding-left:20px;color:var(--muted)}
+.side code{display:block;font-size:11px;margin:3px 0;word-break:break-all}
+.eyebrow{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+@media (max-width:900px){.layout{display:block;padding:0}.side{display:none}.layout>main{padding:24px 16px 64px}}
+@media (min-width:901px){.layout nav.toc{display:none}}
+.kpi .d{font-size:12px;margin-top:2px;color:var(--muted)}.kpi .d.up{color:var(--ok)}
+.b.fact{background:var(--ok-soft);color:var(--ok)}.b.asm{background:var(--warn-soft);color:var(--warn)}
+details.exp{scroll-margin-top:12px}
+details.exp>summary{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+details.exp .src{font-size:12px;color:var(--muted);border-top:1px dashed var(--line);margin-top:10px;padding-top:6px}
+a.jump{color:var(--accent);text-decoration:none;font-size:13px;white-space:nowrap}
+.tabs{border:1px solid var(--line);border-radius:10px;background:var(--card);margin:12px 0}
+.tabbar{display:flex;flex-wrap:wrap;gap:4px;padding:8px 8px 0;border-bottom:1px solid var(--line)}
+.tabbar button{font:inherit;font-size:13px;border:1px solid transparent;border-bottom:none;background:none;color:var(--muted);padding:6px 12px;border-radius:8px 8px 0 0;cursor:pointer}
+.tabbar button.on{background:var(--bg);color:var(--text);border-color:var(--line);font-weight:600}
+.tabs .pane{padding:10px 14px}
+.js .tabs .pane{display:none}.js .tabs .pane.on{display:block}
+html:not(.js) .tabbar{display:none}
+footer.src{color:var(--muted);font-size:12px;margin-top:40px;border-top:1px solid var(--line);padding-top:10px}
+details.sec{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:0;margin:24px 0 0}
+details.sec>summary{list-style:none;display:flex;align-items:baseline;gap:8px}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"▸";color:var(--muted);font-size:15px;transition:transform .15s}
+details.sec[open]>summary::before{transform:rotate(90deg)}
+details.sec>summary h2{border-top:0;margin:10px 0 8px;padding-top:0}
+.secbar{display:flex;gap:8px;margin:10px 0}.secbar button{font:inherit;font-size:13px;padding:3px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);cursor:pointer}
+
+.layout>main .b.asm{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+/* v3: auto left panel (expandable/hidable) — Boss 2026-11-06 */
+.navtog{position:fixed;left:10px;top:10px;z-index:60;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--text);font-size:16px;line-height:1;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.navtog:hover{border-color:var(--accent);color:var(--accent)}
+.navbd{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:44}
+.side{padding-top:52px}
+.side .navttl{color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-size:11px;margin:0 0 8px}
+.side a.on{border-left-color:var(--accent);color:var(--accent);font-weight:600}
+@media (min-width:901px){
+  body:not(.nav-on) .layout{grid-template-columns:minmax(0,1fr)}
+  body:not(.nav-on) .side{display:none}
+  body.nav-on>.layout>main{padding-left:0}
+  .layout>main{padding-top:24px}
+}
+@media (max-width:900px){
+  body.nav-on .side{display:block;position:fixed;left:0;top:0;bottom:0;width:270px;max-width:82vw;max-height:none;z-index:50;background:var(--card);border-right:1px solid var(--line);overflow:auto;padding:52px 14px 24px}
+  body.nav-on .navbd{display:block}
+  .layout>main{padding-top:52px}
+}
+</style></head><body><main>
+<div class="eyebrow">Release evidence · Voice Everywhere</div><h1>2.1.0: keep Soniox audio near the uplink</h1><div class="stamp">Last updated: 2026-12-09 21:24 +07</div><p class="sub">Voice Everywhere agent → Boss. Code and test evidence; Mac installation pending.</p>
+<div class="tldr" id="tldr"><b>Result</b><ul><li>Soniox defaults to WebM/Opus (requested 24 kbps), with bounded backlog, visible warnings and one-time Raw fallback. Grok remains PCM.</li><li>188 offline unit/integration tests passed. Native Electron Opus and Raw capture passed; two live Soniox acceptance sessions finished normally.</li><li>Install later on the Mac: <code>git pull --ff-only &amp;&amp; ./install.sh</code>. Raw setting is the one-step transport rollback. No more paid tests are needed.</li></ul></div>
+<div class="kpis"><div class="kpi"><div class="v">17,013 B</div><div class="l">Opus acceptance audio</div><div class="d">vs 253,952 B PCM control (~8 s each)</div></div><div class="kpi"><div class="v">98.89%</div><div class="l">new transport line coverage</div><div class="d">target ≥90%; Node V8 counters</div></div></div>
+<div class="secbar"><button data-sec="open">Open all</button><button data-sec="close">Close all</button></div>
+<details class="sec" id="timeline"><summary><h2>1. Version timeline</h2></summary><div class="tw"><table><tr><th>Version</th><th>Why</th><th>Implementation / result</th></tr><tr><td>2.0.1 · 2c0e316</td><td>Existing desktop voice input</td><td>16 kHz mono PCM sent directly to Soniox, with no bounded audio queue. Could accumulate native WebSocket backlog.</td></tr><tr><td>2.1.0 · this release</td><td>Stop uplink backlog from growing for minutes</td><td>WebM/Opus, bounded FIFO for both Soniox formats, 3 s warning / 20 s cap, one-time PCM fallback, Raw selector. Encoder/header/lifecycle tests and two live acceptance smokes passed.</td></tr></table></div><p>Test-first evidence: <code>red-transport.log</code> failed because the module did not exist; <code>red-streaming.log</code> had 16 failures; <code>red-races.log</code> reproduced late-mic/callback gaps; <code>red-handshake.log</code> reproduced missing initial-format fallback. Native Electron testing caught and fixed an illegal native-timer invocation. Evidence directory: <code>/tmp/voice-everywhere-opus-20261209/evidence/</code>.</p></details>
+<details class="sec" id="design"><summary><h2>2. Transport and failure contracts</h2></summary><p>Every reconnect uses a fresh WebM encoder/header. Ordered byte fragmentation preserves the container; never mix PCM and Opus in one socket. Compression does not change the STT model, stop word, translation or text-insertion contract.</p><div class="tw"><table><tr><th>Path</th><th>Wire data</th><th>Backpressure / fallback</th><th>Sources</th></tr><tr><td>Soniox default</td><td>MediaRecorder WebM/Opus, 24 kbps requested, 200 ms slices; audio_format auto without raw rate/channels</td><td>Byte-ordered FIFO; native sends gated around 0.25 s; byte-derived warning above ~3 s and stop at ~20 s, with 640 KB safety bound.</td><td><a href="https://github.com/hungson175/voice-everywhere/blob/main/ui/soniox-audio.js">Queue</a>, <a href="https://github.com/hungson175/voice-everywhere/blob/main/ui/stt.js">capture</a>, <a href="https://docs.soniox.com/stt/rt/real-time-transcription#audio-formats">provider format docs</a></td></tr><tr><td>Soniox Raw rollback</td><td>PCM16 16 kHz mono (256 kbps)</td><td>Same bounded FIFO. One-time automatic switch for unsupported/failed encoder or clear format refusal; sticky until renderer reload. Not for auth/rate/permission/network failures or Stop.</td><td><a href="https://github.com/hungson175/voice-everywhere/blob/main/tests/soniox-streaming.test.js">Fallback tests</a></td></tr><tr><td>Grok unchanged</td><td>PCM through existing main-process relay</td><td>No WebM substitution. Its Opus API expects raw packets, not MediaRecorder's WebM container.</td><td><a href="https://docs.x.ai/developers/rest-api-reference/inference/speech-to-text">xAI streaming reference</a></td></tr></table></div><p>Opus backlog seconds are estimates from bytes/requested bitrate, not a provider-progress measurement. Stop discards our FIFO and reports estimated seconds. It cannot purge bytes already handed to the browser, so native sends stay bounded. A runtime fallback loses unfinished speech and visibly asks the user to repeat it. A hard cap is definite and must not reconnect automatically.</p></details>
+<details class="sec" id="verification"><summary><h2>3. Validation numbers and method</h2></summary><p>Unit/protocol tests are deterministic fakes and stored provider-event replays. Renderer lifecycle tests use a real isolated Electron runtime with native Web Audio/MediaRecorder, a WAV fake microphone, fake Soniox events and insertion IPC interception; they do not prove macOS paste behavior or real network throughput. No LLM calls were made.</p><div class="tw"><table><tr><th>Check</th><th>Result</th><th>Evidence</th></tr><tr><td>Unit + integration suite</td><td>188 pass, zero fail/skip</td><td><code>coverage-final.log</code>; <code>npm run test:coverage</code></td></tr><tr><td>Real Electron offline lifecycle</td><td>5/5 passed: Opus and Raw capture / replay / insertion / reconnect / stop; settings and visible warnings; cap has no reconnect; sticky runtime encoder fallback; preserve an in-flight command during fallback</td><td><code>e2e-final.log</code>; <code>xvfb-run -a npm run e2e:offline</code></td></tr><tr><td>New transport coverage</td><td>98.89% lines, 94.55% branches</td><td><a href="https://github.com/hungson175/voice-everywhere/blob/main/coverage_report.md">Coverage on disk</a></td></tr><tr><td>STT module coverage</td><td>95.31% lines, 86.21% branches</td><td>Same Node V8 report; loaded modules only, not main/DOM code.</td></tr></table></div><h3>Two approved live acceptance sessions</h3><p>Eight seconds of the same fake-mic WAV per session, one Opus and one PCM, no retries. Both used empty TEXT EOS and yielded non-empty transcripts. These are protocol acceptance checks, not an accuracy benchmark or a 5G latency measurement. The roughly 15× byte reduction here reflects VBR/audio content, not a guaranteed ratio.</p><div class="tw"><table><tr><th>Format</th><th>Audio bytes</th><th>Processed ms</th><th>Finished after EOS</th><th>Error</th></tr><tr><td>WebM/Opus</td><td>17,013</td><td>7,980</td><td>353 ms</td><td>None</td></tr><tr><td>PCM</td><td>253,952</td><td>7,936</td><td>353 ms</td><td>None</td></tr></table></div><p>Evidence: <code>soniox-smoke.log</code>; opt-in <code>VE_LIVE_SONIOX_SMOKE=1 npm run smoke:soniox</code>. The current approval is exhausted; do not rerun without further approval. Provider billed cost was not queried; only ~16 seconds of audio were sent, within the approved two-short-smoke scope.</p><details><summary>Unit case inventory</summary><ol><li>second start() without stop() does not schedule a second chain</li><li>stop() cancels the chain and is idempotent</li><li>stop() without start() is a safe no-op</li><li>can restart after stop (toggle back on)</li><li>WaveformLoop — single rAF chain, always cancelled</li><li>clear() cancels a pending timeout (autoHide / pendingTranslation)</li><li>clearAll() cancels intervals (reminderTimer) and every named timer</li><li>re-setting the same name replaces the old timer (no stacking)</li><li>TimerRegistry — no timer leaks across start/stop cycles</li><li>repeated beeps reuse a single AudioContext</li><li>suspendIdle() suspends the shared context so idle CPU is ~0</li><li>closeIdle() closes and drops the context; next beep lazily recreates</li><li>SharedAudio — one lazy AudioContext, quiet when idle</li><li>claim after invalidate is stale (toggle during CONNECTING)</li><li>undisturbed claim stays current</li><li>Generation — stale async work never resurrects the mic</li><li>laptop: centered horizontally, above bottom edge with margin</li><li>ultrawide with negative offset: honors workArea.x</li><li>sits inside workArea, never flush with the physical screen edge</li><li>missing workArea falls back to origin instead of NaN</li><li>calcBarBounds — bottom-center of workArea</li><li>returns the display nearest the cursor</li><li>falls back to primary when cursor APIs are missing</li><li>falls back to primary when cursor APIs throw (shutdown races)</li><li>null-safe</li><li>chooseDisplay — cursor display wins, primary is fallback</li><li>moves the window to the cursor display bottom-center</li><li>skips destroyed windows</li><li>null-safe (shutdown races)</li><li>placeBarWindow — position-only move, never throws</li><li>hideBarWindow NEVER hides the window (Spaces pinning would break)</li><li>hideBarWindow makes the window click-through while CSS-hidden</li><li>hideBarWindow is null-safe (called during shutdown races)</li><li>showBarWindow re-shows without focus and re-pins to all Spaces</li><li>setBarVisible(false) keeps window shown; setBarVisible(true) restores</li><li>bar-visibility — window stays shown on all Spaces, CSS hides it</li><li>defaults target direct DeepSeek API V4 flash with 8s timeout</li><li>shouldPostProcess runs DeepSeek when cleaning OR a target language is set</li><li>postProcessLabel says Translating when a target language is set</li><li>buildCleanMessages returns system + user messages with the transcript</li><li>vietnamese target preserves mixed-language English tech terms</li><li>english target asks for fluent english output</li><li>auto target keeps the speaker language without translating</li><li>context terms are injected into the user message when provided</li><li>empty context terms do not break the user message</li><li>resolveCleanConfig merges overrides, blank strings fall back to defaults</li><li>rewriteTranscript POSTs OpenAI-compatible body and returns trimmed text</li><li>rewriteTranscript rejects without calling fetch when key is missing</li><li>rewriteTranscript rejects on network error</li><li>rewriteTranscript rejects on non-OK status</li><li>rewriteTranscript rejects on empty model content</li><li>rewriteTranscript aborts on timeout</li><li>bar.html loads clean-mode.js and CSP allows https API calls</li><li>settings UI exposes the Clean Mode toggle persisted by renderer.js</li><li>bar pipeline consults DeepSeek post-step before inserting</li><li>credentials store supports the DeepSeek key without breaking Soniox flow</li><li>parses KEY=VALUE lines, strips quotes, skips comments and blanks</li><li>keeps = inside values and supports single quotes and export prefix</li><li>returns {} for a missing file instead of throwing</li><li>later lines win on duplicate keys</li><li>asks xAI for 16 kHz PCM, interim results and 300 ms endpointing</li><li>sends the vocabulary as keyterms</li><li>sends no language by default (xAI auto-detects)</li><li>pins the formatting language when asked (vi/en only — our two languages)</li><li>drops an unsupported language instead of sending xAI a bad value</li><li>trims keyterms to what xAI accepts: ≤100 terms, ≤50 chars, no blanks/dupes</li><li>grokUrl / cleanKeyterms</li><li>connects with the key in an Authorization header, never in the URL</li><li>is ready only once xAI says transcript.created (audio before that is lost)</li><li>no key → definite refusal, no socket opened</li><li>a failed connect with a rejected key → definite (not retried)</li><li>xAI&#x27;s answer to an incorrect key (HTTP 400) counts as rejected</li><li>a refused handshake reported only by an error event still settles at once</li><li>a failed connect with a good key → a lost connection (retried)</li><li>an xAI error before ready is reported, and the socket closed</li><li>closed by the renderer while opening → the late socket is closed, not kept</li><li>GrokRelay.open</li><li>audio goes upstream; Grok&#x27;s messages come back as text</li><li>audio for an unknown or closed session is dropped</li><li>xAI dropping the socket is reported once as a close</li><li>close() by the renderer is silent and closes upstream</li><li>closeAll() (renderer reloaded / app quits) closes every session</li><li>GrokRelay streaming</li><li>opens a relay session with the vocabulary as keyterms</li><li>pins the session to Vietnamese formatting + Vietnamese anchor keyterms</li><li>streams 16-bit PCM from the mic to the relay</li><li>a real Grok turn + &#x27;Thank you.&#x27; gives exactly the spoken command</li><li>messages for another session are ignored</li><li>the relay dropping the session is a transient drop</li><li>no key / rejected key at connect is definite</li><li>a failed connect otherwise is transient</li><li>stop() closes the relay session and reports nothing</li><li>stop() while the relay is still opening aborts start()</li><li>without the relay bridge, start() fails definitely</li><li>GrokSTT</li><li>keeps every piece of a real captured turn, in order, once</li><li>does not lose the middle of a turn (the 2026-09-24 bug)</li><li>shows the piece being spoken after what is already final</li><li>reports what each message was</li><li>uses the recap when a turn arrives only as a recap</li><li>counts a short turn once although it arrives as a piece and a recap</li><li>ignores a repeated delivery of the same piece</li><li>the recap of the sent turn does not come back</li><li>speech that continues in the same turn is kept for the next command</li><li>after a command is sent (consume)</li><li>drops speech that was still in flight, keeps what comes after</li><li>clear</li><li>GrokTranscript</li><li>backs off 1 s, 2 s, 4 s, 8 s, 16 s, then gives up</li><li>a connection that flaps (drops within 30 s) keeps backing off</li><li>a connection that stayed up 30 s starts the backoff over</li><li>reset() — the user started a fresh session</li><li>reports the attempt number for the bar</li><li>ReconnectPolicy</li><li>a lost connection is retried after the policy&#x27;s delay</li><li>an error with no classification counts as a lost connection</li><li>a definite refusal is never retried</li><li>retries run out → fail</li><li>decideOnDrop</li><li>engine live → LISTENING</li><li>engine down, reconnect scheduled → RECONNECTING (not a fake LISTENING)</li><li>engine down, nothing scheduled → HIDDEN (the old bug showed LISTENING)</li><li>afterFeedback — where the bar goes after SUCCESS / CLIPBOARD / ERROR</li><li>inserts the next transcript at the caret in the focused editor</li><li>replaces the selected text like a normal paste</li><li>replaces the whole draft when the scratchpad window was not focused</li><li>replaces the whole draft when focus is in the window but not the editor</li><li>Scratchpad transcript updates</li><li>format chooses Opus only when encoder supports WebM; explicit Raw and sticky fallback win</li><li>FIFO bounds native sends, warns at &gt;3s, drops at &gt;=20s (3000 B/s)</li><li>drain resumes and stop never flushes a large backlog (3000 B/s)</li><li>FIFO bounds native sends, warns at &gt;3s, drops at &gt;=20s (32000 B/s)</li><li>drain resumes and stop never flushes a large backlog (32000 B/s)</li><li>WebM header and all bytes remain ordered across fragmentation, including &gt;750B chunks</li><li>delayed capture of small bytes is not 20s of backlog; closed sockets and empty frames ignored</li><li>hard byte bound rejects huge delayed blobs before any send</li><li>send failure reports terminal cap rather than leaking a pump or throwing from audio callback</li><li>soniox uses stt-rt-v5 with soft language hints</li><li>v2 has no external LLM configuration</li><li>the first Soniox message turns endpoint detection on</li><li>config.json can switch endpoint detection off (rollback lever)</li><li>pause_mid_command: sends exactly the spoken commands (real Soniox capture)</li><li>two_commands: sends exactly the spoken commands (real Soniox capture)</li><li>an endpoint that arrives on its own adds nothing</li><li>any whole-token control marker is dropped, not only &lt;end&gt;</li><li>text that merely contains angle brackets is still speech</li><li>compressed capture config precedes WebM bytes; exact recorder options, fresh headers after restart</li><li>unsupported uses fresh PCM socket, never mixes WebM and PCM</li><li>ctor uses fresh PCM socket, never mixes WebM and PCM</li><li>start uses fresh PCM socket, never mixes WebM and PCM</li><li>raw uses fresh PCM socket, never mixes WebM and PCM</li><li>runtime encoder failure falls back once; Raw choice sticks across engine recreation</li><li>format close 1003 falls back once; a second refusal does not loop</li><li>format close 1007 falls back once; a second refusal does not loop</li><li>provider 400 Unsupported WebM audio format: fallback=true</li><li>provider 415 Cannot decode audio: fallback=true</li><li>provider 401 Invalid audio format API key: fallback=false</li><li>provider 429 Audio format rate limit: fallback=false</li><li>provider 400 Invalid model: fallback=false</li><li>plain 1006 never triggers PCM fallback</li><li>permission denial is definite with no encoder retry</li><li>stop during fallback cancels restart and never resurrects a session</li><li>hard cap stops mic, clears FIFO and is not reconnectable</li><li>stop reports and discards queued audio without new sends</li><li>stop while getUserMedia is pending releases late tracks before opening a socket</li><li>fallback state reports connecting then live; stop while fallback mic is pending does not report live</li><li>fallback failure is reported and cannot leave the bar connecting forever</li><li>format refusal during initial socket handshake falls back, not a network refusal</li><li>cancel during fallback mic request releases late tracks and never reports live</li><li>unsupported encoding remains Raw until reload even if later capability checks change</li><li>adds native one-way translation to the initial Soniox config</li><li>accumulates ordinary Soniox tokens as the original transcript</li><li>separates original and translated Soniox token streams</li><li>the live socket closing on its own is reported as a transient drop</li><li>a socket error event alone reports nothing (the close that follows does)</li><li>stop() never reports a drop</li><li>Soniox error_code 408 → transient=true</li><li>Soniox error_code 429 → transient=true</li><li>Soniox error_code 500 → transient=true</li><li>Soniox error_code 503 → transient=true</li><li>Soniox error_code 400 → transient=false</li><li>Soniox error_code 401 → transient=false</li><li>Soniox error_code 402 → transient=false</li><li>an error without a code is treated as definite (shown, not retried forever)</li><li>a refused microphone is definite — retrying will not grant it</li><li>disconnects the MediaStreamSource node</li><li>clears onaudioprocess so the processor can never fire again</li><li>detaches WebSocket handlers before closing</li><li>awaits audioContext.close() and nulls every handle</li><li>stop() is idempotent — second call closes nothing twice</li><li>stop() on a never-started client is a safe no-op</li><li>SonioxSTT.stop() — full teardown, zero idle work</li><li>a late WebSocket open after stop() aborts instead of streaming</li><li>SonioxSTT.start() — stop mid-connect never resurrects a session</li><li>text-input roles are editable</li><li>non-input roles are not editable</li><li>a settable AXValue is editable even for a non-standard role</li><li>no focused element is classified separately</li><li>empty/garbage output is never treated as editable</li><li>parseEditability</li><li>pastes, presses Enter, and restores the old clipboard</li><li>no Enter when enterMode is off</li><li>insertText — editable target</li><li>opens the disposable scratchpad and keeps the transcript on the clipboard</li><li>retries a transient AX failure before classifying the target</li><li>persistent AX uncertainty opens Scratchpad instead of requiring manual paste</li><li>no focused element opens the disposable scratchpad</li><li>insertText — non-editable target</li><li>integration — real osascript AX check # SKIP</li><li>the note is short</li><li>goes on its own last line</li><li>trailing whitespace of the command is dropped first</li><li>an empty command stays empty (nothing is inserted)</li></ol></details></details>
+<details class="sec" id="install"><summary><h2>4. Install later, with permissions intact where possible</h2></summary><p>Mac access failed by LAN and reverse tunnel; Boss is on the road. No tunnel changes or installation were attempted. Install when awake/reachable:</p><pre>git pull --ff-only &amp;&amp; ./install.sh</pre><div class="tw"><table><tr><th>Install path</th><th>Condition</th><th>Permission impact</th></tr><tr><td>Resources-only in-place update</td><td>Installed .install-receipt Electron version equals build Electron version</td><td>Preserves executable identity; intended to preserve mic/Accessibility grants. Preferred path for this release.</td></tr><tr><td>Full bundle replacement</td><td>No matching receipt or a different Electron version</td><td>May require grants again. The script warns; re-add app in macOS Accessibility if needed.</td></tr></table></div><p>Only the app version changes in package-lock.json; locked Electron stays at 38.8.6. An installed Mac might nevertheless have a different Electron or lack the receipt: this cannot be verified while offline. Script: <a href="https://github.com/hungson175/voice-everywhere/blob/main/install.sh">install.sh</a>.</p><p>Transport rollback: stop mic → Settings → Soniox Audio → Raw PCM → start. It retains the new backlog guard. To undo an automatic fallback and retry Compressed, relaunch the app.</p></details>
+<details class="sec" id="limits"><summary><h2>5. Evidence limits and ask</h2></summary><ul><li>Not installed on the Mac. No new macOS AX/clipboard/permission behavior was exercised.</li><li>No independent reviewer was already assigned; tests and source were reviewed by the implementing agent.</li><li>No broad provider runs, live Grok tests, LLM calls, or real-5G benchmark. Boss's positive 5G result was for AI-teams-controller, not yet this app.</li><li>Node coverage excludes uninstrumented main/preload/DOM code; no baseline coverage-drop claim.</li><li>Boss: run the Mac update when convenient, or ask for a later SSH install when reachable. Nothing else is needed to publish the code.</li></ul></details>
+<footer class="src">Source and tests live in this repo. Upstream sync before work: 2c0e316, zero ahead/behind. Release version: 2.1.0. Original fix reference: AI-teams-controller 3be64b83. Last checked 2026-12-09 21:21 +07.</footer>
+</main><script>document.documentElement.classList.add('js');
+document.querySelectorAll('[data-tabs]').forEach(function(box){
+  var btns=box.querySelectorAll('.tabbar button'),panes=box.querySelectorAll('.pane');
+  btns.forEach(function(b,i){b.addEventListener('click',function(){
+    btns.forEach(function(x){x.classList.remove('on')});panes.forEach(function(x){x.classList.remove('on')});
+    b.classList.add('on');panes[i].classList.add('on');});});
+});
+function openHash(){var id=location.hash.slice(1);if(!id)return;var el=document.getElementById(id);if(!el)return;
+  for(var n=el;n;n=n.parentElement){if(n.tagName==='DETAILS')n.open=true;} el.scrollIntoView();}
+window.addEventListener('hashchange',openHash);openHash();
+document.querySelectorAll('a[href^="#"]').forEach(function(a){a.addEventListener('click',function(){setTimeout(openHash,0)})});
+document.querySelectorAll('[data-sec]').forEach(function(b){b.addEventListener('click',function(){
+  var o=b.dataset.sec==='open';document.querySelectorAll('details.sec').forEach(function(d){d.open=o});});});
+/* v3: auto left panel — built from the page itself, expandable/hidable */
+(function(){
+  var layout=document.querySelector('.layout');
+  if(!layout){
+    layout=document.createElement('div');layout.className='layout';
+    var main=document.querySelector('main');
+    if(!main){main=document.createElement('main');
+      var kids=[].slice.call(document.body.childNodes);
+      kids.forEach(function(n){if(n.nodeType===1&&n.tagName==='SCRIPT')return;main.appendChild(n)});}
+    else{main.parentNode.removeChild(main)}
+    layout.appendChild(main);document.body.insertBefore(layout,document.body.firstChild);
+  }
+  var side=layout.querySelector('nav.side');
+  if(!side){side=document.createElement('nav');side.className='side';layout.insertBefore(side,layout.firstChild)}
+  var main=layout.querySelector('main')||layout;
+  var slug=function(t){return t.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)};
+  var items=[],seen={};
+  var tl=main.querySelector('.tldr');
+  if(tl){if(!tl.id)tl.id='tldr';items.push({id:tl.id,txt:'TL;DR',l2:false})}
+  main.querySelectorAll('details.sec').forEach(function(d,i){
+    if(!d.id)d.id='sec'+(i+1);
+    var h=d.querySelector('summary h2');
+    items.push({id:d.id,txt:(h?h.textContent:'Phần '+(i+1)).trim(),l2:false});
+    d.querySelectorAll('h3').forEach(function(h3){
+      if(!h3.id){var s=slug(h3.textContent)||'h';if(seen[s])s=s+'-'+(++seen[s]);else seen[s]=1;h3.id=s}
+      items.push({id:h3.id,txt:h3.textContent.trim(),l2:true});
+    });
+  });
+  if(items.length<2)return;
+  var html='<div class="navttl">Trên trang này</div>';
+  items.forEach(function(it){
+    var t=it.txt.replace(/^[⭐⚠️✅❌]\s*/,'');if(t.length>46)t=t.slice(0,44)+'…';
+    html+='<a class="'+(it.l2?'l2':'')+'" href="#'+it.id+'">'+t.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</a>';
+  });
+  side.innerHTML=html;
+  var btn=document.createElement('button');btn.type='button';btn.className='navtog';
+  btn.setAttribute('aria-label','Mục lục');btn.textContent='☰';
+  var bd=document.createElement('div');bd.className='navbd';
+  document.body.appendChild(btn);document.body.appendChild(bd);
+  var KEY='hd-nav';
+  function get(){try{return localStorage.getItem(KEY)}catch(e){return null}}
+  function set(v){try{localStorage.setItem(KEY,v)}catch(e){}}
+  var pref=get();
+  var on=pref!==null?pref==='1':window.innerWidth>900;
+  document.body.classList.toggle('nav-on',on);
+  function tog(v){on=v;document.body.classList.toggle('nav-on',on);set(on?'1':'0')}
+  btn.addEventListener('click',function(){tog(!on)});
+  bd.addEventListener('click',function(){tog(false)});
+  side.addEventListener('click',function(e){
+    if(e.target.tagName==='A'&&window.innerWidth<=900)tog(false);
+  });
+  var links=[].slice.call(side.querySelectorAll('a'));
+  function mark(){
+    var h=location.hash;
+    links.forEach(function(a){a.classList.toggle('on',a.getAttribute('href')===h)});
+  }
+  window.addEventListener('hashchange',mark);mark();
+})();
+</script></body></html>

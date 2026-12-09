@@ -49,3 +49,22 @@ Known gotchas and hard-earned lessons. Read before modifying tricky areas.
 - UI buttons that trigger IPC calls (like resend/insert) steal focus from the target app — avoid action buttons that need the target app focused
 - Text fallback: a confirmed non-editable target, no focused element, or AX result that remains uncertain after one retry opens the disposable in-app scratchpad and keeps the transcript on the clipboard. This avoids an intermittent manual Cmd+V fallback when macOS Accessibility checks time out.
 - Chromium auto-enables `ScreenCaptureKitPickerScreen` + `ScreenCaptureKitStreamPickerSonoma` on macOS — GPU process burns ~18% CPU doing nothing. Fix: `app.commandLine.appendSwitch("disable-features", "ScreenCaptureKitPickerScreen,ScreenCaptureKitStreamPickerSonoma")` and `app.commandLine.appendSwitch("disable-gpu")` for audio-only apps
+
+## Compressed Soniox streaming (2.1.0)
+
+- WebM's first bytes contain the header. Keep every byte ordered; a reconnect
+  or PCM fallback needs a new capture and socket. Never splice two recordings
+  or change formats midstream.
+- MediaRecorder timeslices are not clocks. Estimate queued seconds from bytes
+  at the current format's rate; delayed events alone are not network backlog.
+- Gate native sends on bufferedAmount >= limit, not whether a whole recorder
+  blob fits. Ordered fragments preserve WebM while keeping the native tail small.
+- Browser timers copied onto an object need wrappers/binding: calling native
+  window.setTimeout as this.schedule throws Illegal invocation in Electron.
+- Stop abandons the local FIFO, but close() does not purge native buffered bytes.
+  Never flush a large backlog into send() on Stop. EOS for acceptance smokes is
+  an empty TEXT frame (""), not an empty binary buffer.
+- The once-per-renderer Raw fallback is for encoders or explicit format errors;
+  not bad keys, 429s, permission refusals, user Stop, or a plain network 1006.
+- install.sh's same-Electron receipt path preserves the executable; full bundle
+  replacement may require mic/Accessibility grants again. Verify on the Mac.

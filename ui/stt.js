@@ -2,7 +2,8 @@
  * Speech-to-text clients — run in the bar renderer.
  *
  * MicStreamSTT owns what every engine shares: the mic (Web Audio API), the
- * connect guard, streaming 16-bit PCM, teardown, and reporting a drop. An
+ * connect guard, default PCM capture, teardown, and reporting a drop. Soniox
+ * overrides capture with WebM/Opus plus a bounded uplink. An
  * engine subclass supplies only its socket and protocol:
  *   _openSocket(apiKey, context, sessionOptions) → WebSocket-like object
  *   _handshake(ws, apiKey, context, sessionOptions) — before any audio
@@ -14,6 +15,9 @@
  * 1. Send JSON config FIRST (text frame)
  * 2. Then binary audio ONLY (no more JSON!)
  */
+
+const SonioxTransport = typeof module !== "undefined" && module.exports
+  ? require("./soniox-audio") : globalThis.SonioxAudio;
 
 const SOCKET_OPEN = 1; // WebSocket.OPEN — also used by socket-like transports
 
@@ -50,6 +54,7 @@ class MicStreamSTT {
     this.onTranscript = null; // (fullTranscript, finalTranscript, hasFinal) => void
     this.onError = null; // (error) => void — error.transient says retry or not
     this.onClose = null; // (error) => void — the live socket closed on its own
+    this._captureGeneration = 0;
     this._connectReject = null; // settle fn for the in-flight connect await
   }
 
@@ -76,19 +81,20 @@ class MicStreamSTT {
    * @param {object} [sessionOptions] - engine session fields (Soniox translation)
    */
   async start(apiKey, context, sessionOptions = {}) {
-    this._beginSession(sessionOptions);
-    const cfg = this._audioConfig();
-
     // Clean up any stale session first (rapid toggle safety). stop() nulls
     // handles synchronously so the fresh pipeline below owns new objects.
     if (this.ws || this.stream || this.audioContext) {
       await this.stop();
     }
 
+    this._beginSession(sessionOptions);
+    const cfg = this._audioConfig();
+    const captureGeneration = ++this._captureGeneration;
+
     // Get microphone
     console.log("[stt] Requesting mic...");
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: cfg.num_channels,
           sampleRate: { ideal: cfg.sample_rate },
@@ -96,6 +102,11 @@ class MicStreamSTT {
           noiseSuppression: true,
         },
       });
+      if (captureGeneration !== this._captureGeneration) {
+        stream.getTracks().forEach(track => track.stop());
+        throw new Error("stopped while connecting");
+      }
+      this.stream = stream;
     } catch (err) {
       // No permission / no device: retrying will not grant it.
       err.transient = false;
@@ -111,13 +122,6 @@ class MicStreamSTT {
     this.analyser = this.audioContext.createAnalyser();
     this.analyser.fftSize = 256;
     source.connect(this.analyser);
-
-    // ScriptProcessorNode for raw PCM access
-    this.processor = this.audioContext.createScriptProcessor(
-      cfg.chunk_size || 4096,
-      cfg.num_channels,
-      cfg.num_channels
-    );
 
     console.log("[stt] Mic OK, sample rate:", this.audioContext.sampleRate);
 
@@ -138,19 +142,26 @@ class MicStreamSTT {
 
     this._attachSocket(this.ws);
 
-    // Stream audio chunks as binary
-    this.processor.onaudioprocess = (e) => {
-      if (this.ws?.readyState === SOCKET_OPEN) {
-        const float32 = e.inputBuffer.getChannelData(0);
-        const int16 = this._float32ToInt16(float32);
-        this.ws.send(int16.buffer);
-      }
-    };
-
-    source.connect(this.processor);
-    this.processor.connect(this.audioContext.destination);
+    this._startCapture();
     console.log("[stt] Audio pipeline connected, streaming...");
   }
+
+  _startCapture() {
+    const cfg = this._audioConfig();
+    this.processor = this.audioContext.createScriptProcessor(
+      cfg.chunk_size || 4096, cfg.num_channels, cfg.num_channels
+    );
+    this.processor.onaudioprocess = (e) => {
+      if (this.ws?.readyState === SOCKET_OPEN) {
+        const int16 = this._float32ToInt16(e.inputBuffer.getChannelData(0));
+        this._sendAudio(int16.buffer);
+      }
+    };
+    this.source.connect(this.processor);
+    this.processor.connect(this.audioContext.destination);
+  }
+
+  _sendAudio(data) { this.ws.send(data); }
 
   /**
    * Await one connect step (socket open, engine ready) with a 10 s bound.
@@ -200,7 +211,7 @@ class MicStreamSTT {
    * follows it, and reporting both tore the session down twice.
    */
   _attachSocket(ws) {
-    ws.onmessage = (event) => this._handleMessage(event);
+    ws.onmessage = (event) => { if (this.ws === ws) this._handleMessage(event); };
     ws.onerror = (e) => {
       console.error("[stt] WS error:", e);
     };
@@ -231,6 +242,7 @@ class MicStreamSTT {
    * background while new sessions own fresh objects).
    */
   async stop() {
+    ++this._captureGeneration;
     // Fail a pending connect await immediately (toggle-off mid-CONNECTING)
     // instead of leaving start() hanging until timeout/open.
     if (this._connectReject) {
@@ -327,12 +339,132 @@ class MicStreamSTT {
 }
 
 class SonioxSTT extends MicStreamSTT {
-  constructor() {
+  constructor({ preference, pageState } = {}) {
     super("Soniox");
+    this._preference = preference || (() => {
+      try { return localStorage.getItem("sonioxAudioFormat") || "compressed"; }
+      catch { return "compressed"; }
+    });
+    this._pageState = pageState || SonioxTransport.pageState;
+    this.audioFormat = "pcm";
+    this.recorder = null;
+    this.uplink = null;
+    this.onStatus = null;
+    this._epoch = 0;
+    this._retryingFormat = false;
     this.originalTranscript = "";
     this.translationTranscript = "";
     this.translationEnabled = false;
     this.sonioxConfig = null; // loaded from config.json
+  }
+
+  async start(apiKey, context, sessionOptions = {}) {
+    if (this.ws || this.stream || this.audioContext) await this.stop();
+    const epoch = ++this._epoch;
+    this._args = [apiKey, context, sessionOptions];
+    const preference = this._preference();
+    this.audioFormat = SonioxTransport.selectFormat(
+      preference, this._pageState.fallback, globalThis.MediaRecorder
+    );
+    if (this.audioFormat === "pcm" && preference !== "raw") this._pageState.fallback = true;
+    try {
+      await super.start(apiKey, context, sessionOptions);
+    } catch (err) {
+      if (epoch !== this._epoch) throw err;
+      if ((err.encoderFailure || err.formatRejected) && this.audioFormat === "opus") {
+        this._pageState.fallback = true;
+        await this.stop();
+        if (this._epoch !== epoch + 1) throw new Error("stopped during audio fallback");
+        this.onStatus?.("Compressed audio unavailable — using Raw PCM");
+        return this.start(apiKey, context, sessionOptions);
+      }
+      await this.stop();
+      throw err;
+    }
+  }
+
+  _startCapture() {
+    const socket = this.ws;
+    this.uplink = new SonioxTransport.AudioUplink(socket,
+      this.audioFormat === "opus" ? SonioxTransport.OPUS_BPS / 8 : this._audioConfig().sample_rate * 2, {
+        report: seconds => this.onStatus?.(seconds ? `Network slow — ~${seconds} s behind` : ""),
+        cap: seconds => {
+          const err = sttError(`Network slow — dropped ~${Math.ceil(seconds)} s; stopped mic. Try again on a better connection.`, false);
+          this.stop();
+          this.onError?.(err);
+        },
+      });
+    if (this.audioFormat !== "opus") return super._startCapture();
+    try {
+      const recorder = new MediaRecorder(this.stream, {
+        mimeType: SonioxTransport.OPUS_MIME, audioBitsPerSecond: SonioxTransport.OPUS_BPS,
+      });
+      this.recorder = recorder;
+      recorder.ondataavailable = event => {
+        if (this.ws === socket && event.data.size) this.uplink?.offer(event.data);
+      };
+      recorder.onerror = () => { if (this.ws === socket) this._fallbackToPcm(); };
+      recorder.start(SonioxTransport.SLICE_MS);
+    } catch (cause) {
+      const err = sttError("Opus encoder could not start", false);
+      err.encoderFailure = true;
+      throw err;
+    }
+  }
+
+  _sendAudio(data) { this.uplink?.offer(data); }
+
+  /** Runtime/provider fallback uses a NEW socket and capture, never mixed bytes. */
+  async _fallbackToPcm() {
+    if (this.audioFormat !== "opus" || this._pageState.fallback || this._retryingFormat || !this.ws) return;
+    this._pageState.fallback = true;
+    this._retryingFormat = true;
+    this.onFallbackState?.(false);
+    const args = this._args;
+    const stoppedEpoch = this._epoch + 1;
+    try {
+      await this.stop();
+      if (this._epoch !== stoppedEpoch) return;
+      this.onStatus?.("Using Raw PCM — repeat unfinished speech");
+      await this.start(...args);
+      if (this.ws && this._epoch === stoppedEpoch + 1) this.onFallbackState?.(true);
+    } catch (err) {
+      if (this._epoch === stoppedEpoch + 2 && !/stopped/.test(err.message)) this.onError?.(err);
+    } finally {
+      this._retryingFormat = false;
+    }
+  }
+
+  _closedBeforeReady(event) {
+    const err = super._closedBeforeReady(event);
+    err.formatRejected = [1003, 1007].includes(event?.code);
+    return err;
+  }
+
+  _attachSocket(ws) {
+    super._attachSocket(ws);
+    const dropped = ws.onclose;
+    ws.onclose = event => {
+      if (this.ws !== ws) return;
+      if (this.audioFormat === "opus" && [1003, 1007].includes(event.code)) {
+        this._fallbackToPcm();
+      } else dropped(event);
+    };
+  }
+
+  async stop() {
+    ++this._epoch;
+    const recorder = this.recorder;
+    this.recorder = null;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onerror = null;
+      try { if (recorder.state !== "inactive") recorder.stop(); } catch { /* teardown */ }
+    }
+    const seconds = this.uplink?.finish() || 0;
+    this.uplink = null;
+    if (seconds > 0.5) this.onStatus?.(`Stopped — dropped ~${Math.ceil(seconds)} s of unsent audio`);
+    await super.stop();
   }
 
   /**
@@ -371,9 +503,9 @@ class SonioxSTT extends MicStreamSTT {
     const initMsg = {
       api_key: apiKey,
       model: cfg.model,
-      sample_rate: cfg.sample_rate,
-      num_channels: cfg.num_channels,
-      audio_format: cfg.audio_format,
+      ...(this.audioFormat === "opus"
+        ? { audio_format: "auto" }
+        : { audio_format: cfg.audio_format, sample_rate: cfg.sample_rate, num_channels: cfg.num_channels }),
     };
     if (cfg.language_hints) initMsg.language_hints = cfg.language_hints;
     if (cfg.language_hints_strict != null) {
@@ -406,6 +538,12 @@ class SonioxSTT extends MicStreamSTT {
       const data = JSON.parse(event.data);
 
       if (data.error_message) {
+        if (this.audioFormat === "opus" && [400, 415].includes(data.error_code) &&
+            /(?:audio|webm|opus|codec|decod)/i.test(data.error_message) &&
+            !/(?:key|auth|rate|credit|quota)/i.test(data.error_message)) {
+          this._fallbackToPcm();
+          return;
+        }
         this.onError?.(sttError(data.error_message, TRANSIENT_ERROR_CODES.has(data.error_code)));
         return;
       }

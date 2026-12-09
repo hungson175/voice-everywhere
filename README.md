@@ -1,5 +1,7 @@
 # Voice Everywhere
 
+Last updated: 2026-12-09 21:24 +07
+
 Global voice input for macOS. Speak anywhere, insert text at your cursor — in any app.
 
 ![Voice Everywhere](assets/screenshot.jpg)
@@ -9,6 +11,24 @@ Global voice input for macOS. Speak anywhere, insert text at your cursor — in 
 ```bash
 git clone https://github.com/hungson175/voice-everywhere.git && cd voice-everywhere && bash install.sh
 ```
+
+## 2.1.0 — weak-uplink Soniox streaming
+
+Soniox now defaults to **WebM/Opus at a requested 24 kbps**, using MediaRecorder in 200 ms slices, rather than 256 kbps raw PCM. The provider receives `audio_format: "auto"` without raw sample-rate/channel fields ([Soniox audio formats](https://docs.soniox.com/stt/rt/real-time-transcription#audio-formats)). The STT model and text-processing pipeline are unchanged.
+
+- Both Soniox formats use a byte-ordered FIFO and a bounded native WebSocket buffer (about 0.25–0.5 s of target-rate audio). A visible warning starts above ~3 s of estimated backlog; at ~20 s (or 640 KB) the mic stops and queued audio is discarded, with no automatic reconnect. Opus seconds are estimates from the requested bitrate, not provider progress measurements.
+- Stop does not flush queued audio. It discards locally queued bytes, closes capture, and reports approximate discarded seconds. A small already-native tail can still drain because `WebSocket.close()` cannot purge it. This avoids minutes of post-stop transcription, not all possible network delay.
+- Unsupported encoders select PCM. Encoder construction/start/runtime failure or a clear provider format refusal retries once on a **fresh PCM session**, sticky until the bar reloads. No format fallback for auth, rate limits, permission denial, plain network drops, or user Stop. Runtime fallback warns you to repeat unfinished speech; it does not replay or mix formats.
+- **One-step rollback:** stop the mic, select **Settings → Soniox Audio → Raw PCM**, then start again. Backlog protection stays on. Change back to Compressed to use Opus; after an automatic fallback, relaunch the app to clear its session-wide Raw preference.
+- Grok remains PCM. [Its streaming reference](https://docs.x.ai/developers/rest-api-reference/inference/speech-to-text) documents raw Opus **packets**, not the WebM container produced by MediaRecorder, so this WebM path must not be sent to Grok.
+
+### Update on the Mac
+
+```bash
+git pull --ff-only && ./install.sh
+```
+
+`install.sh` updates resources in place when the installed `.install-receipt` Electron version matches the build's Electron version. That path preserves the existing executable and is intended to preserve mic/Accessibility permissions. This release changes no locked Electron dependency (only the app version). If the receipt is missing or versions differ, the script replaces the bundle and macOS may require permissions again. Do not manually replace the bundle if you want the in-place path. Mac installation and permission retention must still be checked on the actual Mac.
 
 ## What It Does
 
@@ -53,6 +73,8 @@ For per-install keys, use a private, git-ignored project `.env` with `DEEPSEEK_V
 npm install
 npm start
 npm test    # unit tests, no live providers
+npm run test:coverage
+npm run e2e:offline  # real Electron + fake mic, offline STT replay; Linux: prefix xvfb-run -a
 ```
 
 `npm run e2e` launches the real Electron app with fake microphone audio and live providers; it requires keys/network and is not an offline test.
@@ -69,7 +91,7 @@ For a manual macOS directory build, use `CSC_IDENTITY_AUTO_DISCOVERY=false npx e
 
 ## Architecture — C4 levels 1–3
 
-These views describe the implementation at upstream commit `f528680` (2026-10-05), not a proposed design. “Container” means a runtime or data-store boundary, not Docker. All internal runtimes ship in one Electron desktop app; there is no separately deployed backend. Level 4 (Code) is intentionally omitted. Provider names/models below are source configuration, not a claim of currently verified service availability.
+These views describe release 2.1.0 (2026-12-09), not a proposed design. “Container” means a runtime or data-store boundary, not Docker. All internal runtimes ship in one Electron desktop app; there is no separately deployed backend. Level 4 (Code) is intentionally omitted. Provider names/models below are source configuration, not a claim of currently verified service availability.
 
 ### Level 1 — System Context
 
@@ -89,7 +111,7 @@ flowchart LR
   os -->|"Microphone audio and focused-target status"| voice
   voice -->|"Clipboard and simulated paste / Enter"| os
   os -->|"Paste into editable target"| target
-  voice -->|"PCM audio, key and vocabulary over WSS"| soniox
+  voice -->|"WebM/Opus or PCM, key and vocabulary over WSS"| soniox
   soniox -->|"Transcript tokens"| voice
   voice -->|"PCM audio, key and keyterms over WSS"| xai
   xai -->|"Transcript pieces"| voice
@@ -126,7 +148,7 @@ flowchart LR
   main <-->|"Read config / keys; write credentials"| files
   settings <-->|"Read / write preferences"| prefs
   prefs -->|"Read preferences at session / command boundaries"| bar
-  bar <-->|"PCM / tokens, direct browser WebSocket"| soniox
+  bar <-->|"WebM/Opus or PCM / tokens, direct browser WebSocket"| soniox
   main <-->|"PCM / pieces, authenticated relay"| xai
   bar <-->|"Command / rewrite, fetch"| ds
   main <-->|"AX query and paste through osascript; clipboard"| os
@@ -162,7 +184,7 @@ flowchart TB
   subgraph bar["Floating bar renderer"]
     controller["Bar controller and UI state machine"]
     lifecycle["Audio lifecycle and reconnect policy"]
-    capture["Shared mic capture / PCM streaming"]
+    capture["Shared mic capture; Soniox Opus / FIFO"]
     son["Soniox adapter / token accumulation"]
     grok["Grok IPC socket / piece accumulation"]
     stop["Stop-word detector"]
@@ -181,8 +203,8 @@ flowchart TB
   bridge -->|"Toggle"| controller
   controller <-->|"Timers, generations, retry decisions"| lifecycle
   controller -->|"Start / stop selected engine"| capture
-  capture -->|"16-bit mono PCM at 16 kHz"| son
-  capture -->|"Same PCM capture contract"| grok
+  capture -->|"WebM/Opus by default; PCM fallback"| son
+  capture -->|"16-bit mono PCM at 16 kHz"| grok
   son <-->|"Browser WebSocket"| soniox
   grok <-->|"Session IPC and transcript events"| bridge
   bridge <-->|"grok-open / audio / close / event"| relay
@@ -209,7 +231,7 @@ flowchart TB
 |---|---|
 | Bar controller | [ui/bar-renderer.js](ui/bar-renderer.js) orchestrates engine choice, waveform, transcript callbacks, stop-word commands and feedback. Generation checks prevent cancelled async work from initiating a later paste. |
 | Audio / retry guards | [ui/audio-lifecycle.js](ui/audio-lifecycle.js) manages single waveform loop, named timers, shared feedback audio and generations. [ui/reconnect-policy.js](ui/reconnect-policy.js) retries transient drops at 1/2/4/8/16 seconds, then stops; definite key/mic refusals do not retry. Mic resources are released between attempts; LISTENING requires a live engine. |
-| Shared capture + Soniox adapter | [ui/stt.js](ui/stt.js) uses `getUserMedia`, Web Audio and signed 16-bit PCM. Soniox sends an initial JSON config followed by binary audio, accumulates final/interim tokens and strips endpoint markers. Endpoint detection is enabled in config. The adapter retains native-translation support, but the current bar starts it in transcription-only mode. |
+| Shared capture + Soniox adapter | [ui/stt.js](ui/stt.js) uses `getUserMedia` and Web Audio for capture/waveform; Soniox uses MediaRecorder WebM/Opus by default or signed 16-bit PCM fallback. [ui/soniox-audio.js](ui/soniox-audio.js) supplies format selection and the bounded FIFO for both Soniox formats. Soniox sends an initial JSON config followed by binary audio, accumulates final/interim tokens and strips endpoint markers. Endpoint detection is enabled in config. The adapter retains native-translation support, but the current bar starts it in transcription-only mode. |
 | Grok renderer adapter | [ui/grok-stt.js](ui/grok-stt.js) adapts relay IPC to the shared socket contract. [ui/grok-transcript.js](ui/grok-transcript.js) joins final pieces without duplicating whole-turn recaps. |
 | Stop-word detector | [ui/stopword.js](ui/stopword.js) extracts commands from final transcript on configured “thank you”; interim text remains display-only. |
 | Text post-processor / marker | [ui/clean-mode.js](ui/clean-mode.js) performs translation plus cleanup for an explicit output language, or cleanup for Clean Mode. Default endpoint/model are `https://api.deepseek.com/chat/completions` / `deepseek-v4-flash`, overridable via localStorage. An 8-second default timeout, absent key or request failure returns control to raw-text fallback. [ui/voice-note.js](ui/voice-note.js) appends the voice-input warning after processing. |

@@ -123,6 +123,13 @@ sttEngineSelect.addEventListener("change", () => {
   localStorage.setItem("sttEngine", sttEngineSelect.value);
 });
 
+// Soniox-only audio mode; rollback takes effect on the next mic session.
+const sonioxAudioSelect = document.getElementById("soniox-audio-select");
+sonioxAudioSelect.value = localStorage.getItem("sonioxAudioFormat") === "raw" ? "raw" : "compressed";
+sonioxAudioSelect.addEventListener("change", () => {
+  localStorage.setItem("sonioxAudioFormat", sonioxAudioSelect.value);
+});
+
 // Output language (default "auto", persisted in localStorage)
 const outputLangSelect = document.getElementById("output-lang-select");
 outputLangSelect.value = localStorage.getItem("outputLang") || "auto";

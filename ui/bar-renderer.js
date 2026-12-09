@@ -92,6 +92,8 @@ const statusDot = document.getElementById("status-dot");
 const waveformCanvas = document.getElementById("waveform");
 const waveformCtx = waveformCanvas.getContext("2d");
 const transcriptEl = document.getElementById("transcript-text");
+const transportStatusEl = document.getElementById("transport-status");
+let transportNotice = "";
 const gearBtn = document.getElementById("gear-btn");
 const closeBtn = document.getElementById("close-btn");
 
@@ -289,6 +291,8 @@ async function startListening() {
   // Cancel any pending auto-transition and clean up any lingering session
   timers.clear("autoHide");
   stopListening(); // invalidates generations, clears timers, stops STT/waveform
+  transportNotice = "";
+  transportStatusEl.textContent = "";
   reconnect.reset(); // a session the user started gets the full retry budget
 
   loadSettings();
@@ -546,10 +550,14 @@ gearBtn.addEventListener("click", () => {
   window.voiceEverywhere.showSettings();
 });
 
-closeBtn.addEventListener("click", () => {
+function stopFromUser() {
+  timers.clear("autoHide");
   stopListening();
-  setState("HIDDEN");
-});
+  // stop() synchronously reports any discarded local audio before its first await.
+  if (/dropped/.test(transportNotice)) setState("ERROR", transportNotice);
+  else setState("HIDDEN");
+}
+closeBtn.addEventListener("click", stopFromUser);
 
 // --- Focus management: enable mouse events on bar hover (for drag + buttons) ---
 bar.addEventListener("mouseenter", () => {
@@ -565,9 +573,7 @@ window.voiceEverywhere.onToggleMic(() => {
     startListening();
   } else {
     // Stop regardless of state (LISTENING, CONNECTING, PROCESSING, INSERTING, SUCCESS, ERROR)
-    timers.clear("autoHide");
-    stopListening();
-    setState("HIDDEN");
+    stopFromUser();
   }
 });
 
@@ -592,6 +598,21 @@ function useEngine(id) {
     handleSttDown(err);
   };
   stt.onClose = handleSttDown;
+  stt.onStatus = message => {
+    transportNotice = message;
+    transportStatusEl.textContent = message;
+  };
+  stt.onFallbackState = live => {
+    if (state === "HIDDEN") return;
+    sttLive = live;
+    sttConnecting = !live;
+    stopWaveform();
+    // Preserve a command already processing/pasting and its feedback timer.
+    if (state === "LISTENING" || state === "CONNECTING") {
+      setState(live ? "LISTENING" : "CONNECTING", live ? "" : "Restarting in Raw…");
+      if (live) startWaveform();
+    }
+  };
   console.log("[stt] engine:", id);
 }
 
