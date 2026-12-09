@@ -371,7 +371,7 @@ class SonioxSTT extends MicStreamSTT {
       await super.start(apiKey, context, sessionOptions);
     } catch (err) {
       if (epoch !== this._epoch) throw err;
-      if ((err.encoderFailure || err.formatRejected) && this.audioFormat === "opus") {
+      if (err.encoderFailure && this.audioFormat === "opus") {
         this._pageState.fallback = true;
         await this.stop();
         if (this._epoch !== epoch + 1) throw new Error("stopped during audio fallback");
@@ -425,9 +425,11 @@ class SonioxSTT extends MicStreamSTT {
     try {
       await this.stop();
       if (this._epoch !== stoppedEpoch) return;
-      this.onStatus?.("Using Raw PCM — repeat unfinished speech");
       await this.start(...args);
-      if (this.ws && this._epoch === stoppedEpoch + 1) this.onFallbackState?.(true);
+      if (this.ws && this._epoch === stoppedEpoch + 1) {
+        this.onFallbackState?.(true);
+        this.onStatus?.("Using Raw PCM — repeat unfinished speech");
+      }
     } catch (err) {
       if (this._epoch === stoppedEpoch + 2 && !/stopped/.test(err.message)) this.onError?.(err);
     } finally {
@@ -435,18 +437,19 @@ class SonioxSTT extends MicStreamSTT {
     }
   }
 
-  _closedBeforeReady(event) {
-    const err = super._closedBeforeReady(event);
-    err.formatRejected = [1003, 1007].includes(event?.code);
-    return err;
-  }
-
   _attachSocket(ws) {
     super._attachSocket(ws);
+    let providerReplied = false;
+    const message = ws.onmessage;
+    ws.onmessage = event => {
+      if (this.ws !== ws) return;
+      providerReplied = true; // any reply rules out the initial-format close heuristic
+      message(event);
+    };
     const dropped = ws.onclose;
     ws.onclose = event => {
       if (this.ws !== ws) return;
-      if (this.audioFormat === "opus" && [1003, 1007].includes(event.code)) {
+      if (this.audioFormat === "opus" && !providerReplied && [1003, 1007].includes(event.code)) {
         this._fallbackToPcm();
       } else dropped(event);
     };
@@ -538,9 +541,12 @@ class SonioxSTT extends MicStreamSTT {
       const data = JSON.parse(event.data);
 
       if (data.error_message) {
-        if (this.audioFormat === "opus" && [400, 415].includes(data.error_code) &&
-            /(?:audio|webm|opus|codec|decod)/i.test(data.error_message) &&
-            !/(?:key|auth|rate|credit|quota)/i.test(data.error_message)) {
+        // Match the sister project's explicit decode/format refusal phrases.
+        // A generic 400 mentioning audio (duration, context, etc.) is not a codec failure.
+        if (this.audioFormat === "opus" &&
+            (data.error_type == null || data.error_type === "invalid_request") &&
+            (data.error_code == null || data.error_code === 400) &&
+            /audio decode error|invalid audio (?:data )?format|unsupported audio (?:data )?format|failed to decode/i.test(data.error_message)) {
           this._fallbackToPcm();
           return;
         }

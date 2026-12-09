@@ -66,15 +66,22 @@ for (const format of ['compressed', 'raw']) test(`real Electron ${format}: captu
 
 test('Raw selector persists, warning is visible, hard cap stops without reconnect; Stop reports discarded seconds', async () => {
   const settings = app.windows().find(w => w.url().endsWith('/ui/index.html'));
+  await bar.evaluate(() => localStorage.setItem('sonioxAudioFormat', 'compressed'));
   await settings.locator('#soniox-audio-select').selectOption('raw');
   assert.equal(await settings.evaluate(() => localStorage.getItem('sonioxAudioFormat')), 'raw');
   await toggle(); await state('LISTENING');
+  assert.equal(await bar.evaluate(() => stt.audioFormat), 'pcm');
   await bar.evaluate(() => { stt.ws.bufferedAmount = 8000; stt.uplink.offer(new ArrayBuffer(128000)); });
   await bar.waitForFunction(() => document.getElementById('transport-status').textContent.includes('behind'));
   assert.equal(await bar.locator('#transport-status').isVisible(), true);
   assert.equal(await bar.locator('#transport-status').evaluate(el => getComputedStyle(el).direction), 'ltr');
   await toggle(); await state('ERROR');
   assert.match(await bar.locator('#transcript-text').innerText(), /dropped.*s/);
+  await toggle(); await state('HIDDEN'); // Must dismiss, not re-show stale ERROR.
+  await toggle(); await state('LISTENING');
+  await bar.evaluate(() => { stt.ws.bufferedAmount = 8000; stt.uplink.offer(new ArrayBuffer(128000)); });
+  await toggle(); await state('ERROR');
+  await bar.locator('#close-btn').click({ force: true });
   await state('HIDDEN');
   await toggle(); await state('LISTENING');
   const count = await bar.evaluate(() => __sockets.length);
@@ -98,6 +105,7 @@ test('runtime encoder error switches to fresh Raw session; LISTENING only after 
   assert.equal(await bar.evaluate(() => __sockets.length), oldCount+1);
   assert.equal(await bar.evaluate(() => __sockets.at(-2).closed), true);
   assert.match(await bar.locator('#transport-status').innerText(), /Raw.*repeat/);
+  assert.equal(await bar.locator('#transcript-text').innerText(), '', 'restart label must clear on live');
   await toggle(); await state('HIDDEN');
   await toggle(); await state('LISTENING');
   assert.equal(await bar.evaluate(() => stt.audioFormat), 'pcm', 'fallback must stick until reload');
@@ -119,5 +127,19 @@ test('fallback preserves in-flight command UI until its existing completion/feed
   assert.equal(await bar.evaluate(() => state), 'PROCESSING');
   await bar.evaluate(() => setState('SUCCESS', 'Original command finished'));
   await state('LISTENING');
+  await toggle(); await state('HIDDEN');
+});
+
+
+test('a backlog drop followed by reconnect clears the notice; a later normal Stop stays hidden', async () => {
+  await bar.evaluate(() => { localStorage.setItem('sonioxAudioFormat', 'raw'); });
+  await toggle(); await state('LISTENING');
+  await bar.evaluate(() => {
+    stt.ws.bufferedAmount = 8000; stt.uplink.offer(new ArrayBuffer(128000));
+    stt.ws.onclose({ code: 1006, reason: 'network stall' });
+  });
+  await state('CONNECTING'); await state('LISTENING');
+  assert.equal(await bar.locator('#transport-status').innerText(), '');
+  assert.equal(await bar.evaluate(() => transportNotice), '');
   await toggle(); await state('HIDDEN');
 });

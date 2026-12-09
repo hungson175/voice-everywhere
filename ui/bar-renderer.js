@@ -291,8 +291,7 @@ async function startListening() {
   // Cancel any pending auto-transition and clean up any lingering session
   timers.clear("autoHide");
   stopListening(); // invalidates generations, clears timers, stops STT/waveform
-  transportNotice = "";
-  transportStatusEl.textContent = "";
+  clearTransportNotice();
   reconnect.reset(); // a session the user started gets the full retry budget
 
   loadSettings();
@@ -326,6 +325,7 @@ async function connectStt() {
     }
 
     sttLive = true;
+    clearTransportNotice();
     reconnect.connected();
     // A command may still be pasting; its SUCCESS/ERROR returns here itself.
     if (state === "CONNECTING") {
@@ -355,10 +355,16 @@ function handleSttDown(err) {
   sttLive = false;
   sttConnecting = false;
   startGen.invalidate();
+  clearTransportNotice();
   stt.stop();
 
   const decision = ReconnectPolicy.decideOnDrop(err, reconnect);
   if (decision.action === "retry") {
+    if (/dropped/.test(transportNotice)) {
+      transportNotice = transportNotice.replace("Stopped — dropped", "Connection lost —")
+        .replace("of unsent audio", "not sent; reconnecting");
+      transportStatusEl.textContent = transportNotice;
+    }
     console.warn(`[stt] down (${err?.message}); reconnect ${decision.attempt}/${decision.maxAttempts} in ${decision.delay} ms`);
     timers.setTimeout("reconnect", connectStt, decision.delay);
     if (state === "LISTENING" || state === "CONNECTING") {
@@ -550,8 +556,14 @@ gearBtn.addEventListener("click", () => {
   window.voiceEverywhere.showSettings();
 });
 
+function clearTransportNotice() {
+  transportNotice = "";
+  transportStatusEl.textContent = "";
+}
+
 function stopFromUser() {
   timers.clear("autoHide");
+  clearTransportNotice(); // only a notice emitted by THIS stop can show an error
   stopListening();
   // stop() synchronously reports any discarded local audio before its first await.
   if (/dropped/.test(transportNotice)) setState("ERROR", transportNotice);
@@ -606,11 +618,15 @@ function useEngine(id) {
     if (state === "HIDDEN") return;
     sttLive = live;
     sttConnecting = !live;
+    if (live) clearTransportNotice();
     stopWaveform();
     // Preserve a command already processing/pasting and its feedback timer.
     if (state === "LISTENING" || state === "CONNECTING") {
       setState(live ? "LISTENING" : "CONNECTING", live ? "" : "Restarting in Raw…");
-      if (live) startWaveform();
+      if (live) {
+        transcriptEl.textContent = "";
+        startWaveform();
+      }
     }
   };
   console.log("[stt] engine:", id);

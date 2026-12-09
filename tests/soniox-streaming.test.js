@@ -40,9 +40,13 @@ function environment(t, { supported = true, ctorThrows = false, startThrows = fa
 }
 
 test('compressed capture config precedes WebM bytes; exact recorder options, fresh headers after restart', async t => {
-  const r = environment(t); await r.stt.start('test-only');
+  const r = environment(t);
+  const context = { terms: ['backend', 'Soniox'] };
+  await r.stt.start('test-only', context);
   assert.equal(r.stt.audioFormat, 'opus');
   const cfg = JSON.parse(r.sockets[0].sent[0]);
+  assert.equal(cfg.model, config.model); assert.deepEqual(cfg.language_hints, config.language_hints);
+  assert.equal(cfg.enable_endpoint_detection, true); assert.deepEqual(cfg.context, context);
   assert.equal(cfg.audio_format, 'auto'); assert.equal('sample_rate' in cfg, false); assert.equal('num_channels' in cfg, false);
   assert.deepEqual(r.recorders[0].opts, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 24000 });
   assert.equal(r.recorders[0].timeslice, 200); assert.equal(r.stt.processor, null);
@@ -84,7 +88,7 @@ for (const code of [1003, 1007]) test(`format close ${code} falls back once; a s
   r.stt.ws.onclose({ code, reason: 'still refused' }); assert.equal(drops.length, 1);
 });
 
-for (const [code, message, fallback] of [[400,'Unsupported WebM audio format',true], [415,'Cannot decode audio',true], [401,'Invalid audio format API key',false], [429,'Audio format rate limit',false], [400,'Invalid model',false]]) {
+for (const [code, message, fallback] of [[400,'Unsupported WebM audio format',false], [415,'Cannot decode audio',false], [401,'Invalid audio format API key',false], [429,'Audio format rate limit',false], [400,'Invalid model',false], [400,'Audio duration limit exceeded',false], [400,'Audio decode error',true], [400,'Invalid audio data format',true], [400,'Unsupported audio format',true], [null,'Failed to decode audio sample rate',true], [429,'Failed to decode audio',false], [415,'Failed to decode audio',false]]) {
   test(`provider ${code} ${message}: fallback=${fallback}`, async t => {
     const r = environment(t); await r.stt.start('test-only');
     r.stt.ws.onmessage({ data: JSON.stringify({ error_code: code, error_message: message }) }); await pause(); await pause();
@@ -151,19 +155,6 @@ test('fallback failure is reported and cannot leave the bar connecting forever',
   assert.equal(r.stt.ws, null);
 });
 
-test('format refusal during initial socket handshake falls back, not a network refusal', async t => {
-  const r = environment(t); let calls = 0;
-  const Socket = globalThis.WebSocket;
-  globalThis.WebSocket = class extends Socket {
-    constructor() { super(); if (++calls === 1) {
-      this.closed = true;
-      setImmediate(() => this.onclose?.({ code: 1003, reason: 'unsupported encoding' }));
-    } }
-  };
-  await r.stt.start('test-only');
-  assert.equal(r.stt.audioFormat, 'pcm'); assert.equal(calls, 2);
-});
-
 test('cancel during fallback mic request releases late tracks and never reports live', async t => {
   const r = environment(t); const states = []; r.stt.onFallbackState = v => states.push(v);
   await r.stt.start('test-only'); let resolve;
@@ -181,4 +172,44 @@ test('unsupported encoding remains Raw until reload even if later capability che
   const fresh = new SonioxSTT({ preference: () => 'compressed', pageState: r.pageState }); fresh.setConfig(config);
   t.after(() => fresh.stop()); await fresh.start('test-only');
   assert.equal(fresh.audioFormat, 'pcm');
+});
+
+for (const code of [1003, 1007]) {
+  for (const reply of [{ tokens: [] }, { total_audio_proc_ms: 10 }, { tokens: [{ text: 'hello', is_final: true }] }]) {
+    test(`close ${code} after provider reply ${JSON.stringify(reply)} must not downgrade`, async t => {
+      const r = environment(t); const drops = []; r.stt.onClose = err => drops.push(err);
+      await r.stt.start('test-only');
+      r.stt.ws.onmessage({ data: JSON.stringify(reply) });
+      r.stt.ws.onclose({ code, reason: 'close after reply' }); await pause();
+      assert.equal(r.sockets.length, 1); assert.equal(r.pageState.fallback, false);
+      assert.equal(drops.length, 1); assert.equal(drops[0].transient, true);
+      // Guard must reset for each new session, not stick for the app lifetime.
+      await r.stt.stop(); await r.stt.start('test-only');
+      r.stt.ws.onclose({ code, reason: 'format rejected before first reply' }); await pause(); await pause();
+      assert.equal(r.stt.audioFormat, 'pcm'); assert.equal(r.sockets.length, 3);
+    });
+  }
+}
+
+for (const errorType of ['invalid_request', 'server_error']) {
+  test(`explicit format phrase with error_type=${errorType}`, async t => {
+    const r = environment(t); await r.stt.start('test-only');
+    r.stt.ws.onmessage({ data: JSON.stringify({ error_code: 400, error_type: errorType, error_message: 'Unsupported audio data format; sample rate mismatch' }) });
+    await pause(); await pause();
+    assert.equal(r.stt.audioFormat, errorType === 'invalid_request' ? 'pcm' : 'opus');
+  });
+}
+
+test('realistic pre-open 1006 fails transiently without a format fallback or second socket', async t => {
+  const r = environment(t);
+  const Socket = globalThis.WebSocket;
+  globalThis.WebSocket = class extends Socket {
+    constructor() {
+      super(); this.closed = true; // suppress the fake successful open
+      setImmediate(() => this.onclose?.({ code: 1006, reason: '' }));
+    }
+  };
+  await assert.rejects(r.stt.start('test-only'), e => e.transient === true && /1006/.test(e.message));
+  assert.equal(r.sockets.length, 1); assert.equal(r.pageState.fallback, false);
+  assert.equal(r.stt.ws, null); assert.ok(r.tracks.every(track => track.stopped));
 });

@@ -1,6 +1,6 @@
 # Voice Everywhere
 
-Last updated: 2026-12-09 21:24 +07
+Last updated: 2026-12-09 21:40 +07
 
 Global voice input for macOS. Speak anywhere, insert text at your cursor — in any app.
 
@@ -20,7 +20,8 @@ Soniox now defaults to **WebM/Opus at a requested 24 kbps**, using MediaRecorder
 - Stop does not flush queued audio. It discards locally queued bytes, closes capture, and reports approximate discarded seconds. A small already-native tail can still drain because `WebSocket.close()` cannot purge it. This avoids minutes of post-stop transcription, not all possible network delay.
 - Unsupported encoders select PCM. Encoder construction/start/runtime failure or a clear provider format refusal retries once on a **fresh PCM session**, sticky until the bar reloads. No format fallback for auth, rate limits, permission denial, plain network drops, or user Stop. Runtime fallback warns you to repeat unfinished speech; it does not replay or mix formats.
 - **One-step rollback:** stop the mic, select **Settings → Soniox Audio → Raw PCM**, then start again. Backlog protection stays on. Change back to Compressed to use Opus; after an automatic fallback, relaunch the app to clear its session-wide Raw preference.
-- Grok remains PCM. [Its streaming reference](https://docs.x.ai/developers/rest-api-reference/inference/speech-to-text) documents raw Opus **packets**, not the WebM container produced by MediaRecorder, so this WebM path must not be sent to Grok.
+- Review follow-up: drop notices are consumed per Stop and cleared after reconnect; provider-error fallback uses explicit decode/format phrases; 1003/1007 close fallback is allowed only before the first provider reply.
+- Grok remains PCM. Its relay is still unbounded, so this fix does not remove Grok weak-uplink lag. [Its streaming reference](https://docs.x.ai/developers/rest-api-reference/inference/speech-to-text) documents raw Opus **packets**, not the WebM container produced by MediaRecorder, so this WebM path must not be sent to Grok.
 
 ### Update on the Mac
 

@@ -68,3 +68,14 @@ Known gotchas and hard-earned lessons. Read before modifying tricky areas.
   not bad keys, 429s, permission refusals, user Stop, or a plain network 1006.
 - install.sh's same-Electron receipt path preserves the executable; full bundle
   replacement may require mic/Accessibility grants again. Verify on the Mac.
+
+### Review follow-up: notices and fallback classification
+
+- Consume a dropped-audio notice per user Stop. Clear status on every successful
+  reconnect; a second hotkey/X during ERROR must dismiss it, not restart the error timer.
+- Format-error fallback matches only the sister project's explicit decode/format
+  phrases with missing/400 code and missing/invalid_request type. A generic
+  400 audio-duration/model/context refusal must not silently switch to Raw.
+- Close-code fallback (1003/1007) is allowed only before the first provider reply
+  on an already-open socket. A pre-open browser failure is 1006, not a server
+  format close; do not test an impossible pre-handshake 1003/1007.
