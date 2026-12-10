@@ -57,6 +57,10 @@ Read [lt-memory/architecture.md](lt-memory/architecture.md) for full details, si
 
 Read [lt-memory/pitfalls.md](lt-memory/pitfalls.md) before modifying tricky areas.
 
+## Documentation
+
+Keep the README for people: what the app does and a quick start. Put detailed build, test, and design notes in the [maintainer guide](docs/maintainer-guide.md) and [C4 architecture](docs/architecture.md), not in the README.
+
 ## Long-Term Memory
 
 `lt-memory/` uses progressive disclosure — this file stays short with summaries, detail files are read on-demand:

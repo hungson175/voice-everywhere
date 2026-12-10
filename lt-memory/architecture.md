@@ -1,5 +1,7 @@
 # Architecture
 
+For system diagrams and component boundaries, see the [C4 architecture](../docs/architecture.md).
+
 ## Overview
 
 Voice Everywhere is a global voice input app for macOS. It converts speech to text and inserts text at the system cursor position — any app, any editable field.
@@ -82,8 +84,8 @@ Requires macOS Accessibility permissions.
 When Accessibility confirms that the focused element is not editable, or that
 there is no focused element, the app opens its disposable scratchpad with the
 transcript prefilled. Closing it does not save or create a file. An uncertain
-Accessibility result still uses the clipboard-preserving current-target
-fallback.
+Accessibility result that remains uncertain after one retry also opens the scratchpad.
+The transcript stays on the clipboard in these cases.
 
 ## External Services
 
@@ -96,7 +98,7 @@ fallback.
 ### Soniox STT
 - WebSocket: `wss://stt-rt.soniox.com/transcribe-websocket`
 - Model: `stt-rt-v5`
-- Format: 16-bit signed PCM, 16kHz, mono (`pcm_s16le`)
+- Format: WebM/Opus by default, or 16 kHz mono signed 16-bit PCM (`pcm_s16le`)
 - Protocol: First message = JSON config, then binary audio frames ONLY
 - Language hints: `["vi", "en"]` (soft bias only — no `language_hints_strict` for mixed vi/en speech)
 
@@ -121,4 +123,4 @@ the rollback. Encoder failure or explicit provider format rejection restarts a
 fresh PCM session once and stays Raw until renderer reload, even across engine
 switches. No fallback on plain 1006/auth/rate/permission/Stop. Runtime fallback
 warns to repeat unfinished speech. Grok wire audio stays PCM; xAI's Opus input is
-raw packets rather than WebM. See README for validation/release instructions.
+raw packets rather than WebM. See the [maintainer guide](../docs/maintainer-guide.md) for validation and release instructions.
